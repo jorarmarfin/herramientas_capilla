@@ -6,4 +6,8 @@ abstract final class AppConstants {
   static const appVersion = '0.1.0';
 
   static const applicationId = 'com.luisitomayta.herramientas_capilla';
+
+  /// Página pública de la política (también va en Google Play Console).
+  static const privacyPolicyUrl =
+      'https://luisitomayta.com/apps/herramientas-capilla/politica-de-privacidad';
 }

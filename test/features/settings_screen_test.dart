@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herramientas_capilla/core/storage/preferences_store.dart';
 
@@ -44,9 +45,17 @@ void main() {
   });
 
   testWidgets('abre créditos', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await pumpTestApp(tester, initialLocation: '/ajustes');
     await tester.tap(find.text('Créditos'));
     await tester.pumpAndSettle();
     expect(find.text('Luis Fernando Mayta Campos'), findsOneWidget);
+  });
+
+  testWidgets('muestra el enlace a la política de privacidad', (tester) async {
+    await pumpTestApp(tester, initialLocation: '/ajustes');
+    expect(find.text('Política de privacidad'), findsOneWidget);
   });
 }

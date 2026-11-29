@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
@@ -35,6 +36,16 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: Text(
               'La app funciona sin Internet y no envía información fuera '
               'del teléfono.',
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.policy_outlined),
+            title: const Text('Política de privacidad'),
+            subtitle: const Text('Se abre en el navegador'),
+            trailing: const Icon(Icons.open_in_new_rounded),
+            onTap: () => launchUrl(
+              Uri.parse(AppConstants.privacyPolicyUrl),
+              mode: LaunchMode.externalApplication,
             ),
           ),
           ListTile(
