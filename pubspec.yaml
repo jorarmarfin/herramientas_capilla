@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   animate_do: ^5.1.0
+  archive: ^4.0.7
   characters: ^1.4.1
   flutter:
     sdk: flutter
@@ -37,6 +38,7 @@ dev_dependencies:
   flutter_native_splash: ^2.4.8
   integration_test:
     sdk: flutter
+  xml: ^7.1.0
 
 flutter:
   uses-material-design: true

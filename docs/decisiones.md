@@ -44,6 +44,26 @@ Fecha: 2026-11-28. Referencia: `SPEC_Herramientas_Capilla_v1.1.md`.
 - `./run.sh apk`: APK release ofuscado, firmado con `herramientas_capilla.jks`
   (SHA-256 `E9:14:D9:A3:…:53:9B`), **sin permiso INTERNET**, `allowBackup=false`.
 
+## Exportar todo a Excel (`data_export`)
+
+- «Ajustes → Exportar todo a Excel»: un .xlsx con hoja «Resumen» (registros
+  por herramienta, fecha de exportación, dañados omitidos) y una hoja por
+  herramienta con datos: Mis grupos, Calendario POA, Sorteos, Distribuciones,
+  Asistencia, Turnos, Comisiones, Checklist, Colectas, Aportes, Pagos de
+  aportes, Rosarios. Contador de letras y Cronómetro no se exportan (no
+  guardan registros útiles).
+- Escritor .xlsx propio en Dart puro (`xlsx_writer.dart`, zip con
+  `archive`): el paquete `excel` exige `archive` 3 y choca con
+  `flutter_native_splash` (archive 4). Texto `inlineStr`, encabezado con el
+  azul de la marca, fila inmovilizada, autofiltro, fechas como número de
+  serie de Excel, montos en soles con 2 decimales (de céntimos, sin
+  `double`).
+- Verificado abriendo el archivo en LibreOffice (las 9 hojas, fechas,
+  montos y tildes). Los documentos dañados se omiten y se cuentan; nunca se
+  modifican.
+- Se comparte con la hoja de Android (archivo temporal; sin permisos de
+  almacenamiento ni INTERNET). La política de privacidad web lo menciona.
+
 ## Calendario POA (`activity_calendar`)
 
 - Actividades en tabla relacional `activity_calendar_events` (migración

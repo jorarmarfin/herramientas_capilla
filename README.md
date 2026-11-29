@@ -45,8 +45,9 @@ teléfono.
 | **Cronómetro** | Cronómetro y cuenta regresiva para dinámicas y celebraciones. | `stopwatch` |
 | **Rosarios** | Campañas de rosarios por una intención: meta opcional, registros por día y grupo, progreso y resumen para compartir. | `rosary_counter` |
 
-Además: favoritos, búsqueda, historial por herramienta y «Ajustes → Borrar
-datos locales».
+Además: favoritos, búsqueda, historial por herramienta, **«Ajustes →
+Exportar todo a Excel»** (un .xlsx con una hoja por herramienta) y «Ajustes →
+Borrar datos locales».
 
 ## Privacidad
 
@@ -54,7 +55,8 @@ datos locales».
 - Datos solo en SQLite local; backup en la nube de Android desactivado
   (`allowBackup=false`, `data_extraction_rules.xml`).
 - Lo único que sale del teléfono es lo que el usuario decide compartir
-  (WhatsApp / copiar texto).
+  (WhatsApp, copiar texto, Excel o .ics del calendario) con la hoja de
+  compartir de Android.
 - Actualizaciones con `in_app_update` (servicio de Google Play, solo release).
 
 ## Requisitos

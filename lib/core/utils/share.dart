@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -38,10 +39,25 @@ Future<void> shareTextFile({
   required String mimeType,
   String? subject,
   String? text,
+}) => shareBytesFile(
+  fileName: fileName,
+  bytes: utf8.encode(content),
+  mimeType: mimeType,
+  subject: subject,
+  text: text,
+);
+
+/// Igual que [shareTextFile] pero con bytes (p. ej. un .xlsx).
+Future<void> shareBytesFile({
+  required String fileName,
+  required List<int> bytes,
+  required String mimeType,
+  String? subject,
+  String? text,
 }) async {
   final dir = await getTemporaryDirectory();
   final file = File(p.join(dir.path, fileName));
-  await file.writeAsString(content, flush: true);
+  await file.writeAsBytes(bytes, flush: true);
   await SharePlus.instance.share(
     ShareParams(
       files: [XFile(file.path, mimeType: mimeType)],

@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/utils/share.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
+import '../../../data_export/data/export_collector.dart';
 import '../providers/local_data_provider.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -28,6 +30,9 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => context.push('/herramientas/grupos'),
           ),
+          const Divider(),
+          const _SectionLabel('Exportar'),
+          const _ExportExcelTile(),
           const Divider(),
           const _SectionLabel('Privacidad'),
           const ListTile(
@@ -120,6 +125,59 @@ class _SectionLabel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// «Exportar todo a Excel»: arma el .xlsx con todas las herramientas y
+/// abre la hoja de compartir (WhatsApp, correo, Drive…).
+class _ExportExcelTile extends ConsumerStatefulWidget {
+  const _ExportExcelTile();
+
+  @override
+  ConsumerState<_ExportExcelTile> createState() => _ExportExcelTileState();
+}
+
+class _ExportExcelTileState extends ConsumerState<_ExportExcelTile> {
+  bool _busy = false;
+
+  Future<void> _export() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await ref.read(exportAllToExcelProvider)();
+      await shareBytesFile(
+        fileName: file.fileName,
+        bytes: file.bytes,
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        subject: 'Datos de Herramientas Capilla',
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No se pudo crear el archivo de Excel')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: _busy
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : const Icon(Icons.table_view_outlined),
+      title: const Text('Exportar todo a Excel'),
+      subtitle: const Text(
+        'Un archivo con una hoja por herramienta, para compartir o guardar',
+      ),
+      onTap: _busy ? null : _export,
     );
   }
 }

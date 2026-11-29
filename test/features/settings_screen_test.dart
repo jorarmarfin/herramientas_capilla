@@ -6,6 +6,9 @@ import '../helpers/test_app.dart';
 
 void main() {
   testWidgets('borrar datos locales cancelado no borra nada', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final prefs = InMemoryPreferencesStore();
     await prefs.setStringList('favorite_tool_ids', ['raffle']);
     await pumpTestApp(tester, prefs: prefs, initialLocation: '/ajustes');
@@ -21,6 +24,9 @@ void main() {
   testWidgets('borrar datos locales confirmado limpia y reabre la base', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final prefs = InMemoryPreferencesStore();
     await prefs.setStringList('favorite_tool_ids', ['raffle']);
     final container = await pumpTestApp(
@@ -57,5 +63,6 @@ void main() {
   testWidgets('muestra el enlace a la política de privacidad', (tester) async {
     await pumpTestApp(tester, initialLocation: '/ajustes');
     expect(find.text('Política de privacidad'), findsOneWidget);
+    expect(find.text('Exportar todo a Excel'), findsOneWidget);
   });
 }
