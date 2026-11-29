@@ -10,6 +10,7 @@ import '../../../../core/widgets/entrance.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/activity_repository.dart';
 import '../../domain/activity.dart';
+import '../widgets/calendar_excel_sheet.dart';
 import '../widgets/calendar_share_sheet.dart';
 import '../widgets/month_grid.dart';
 import 'activity_editor_screen.dart';
@@ -85,6 +86,20 @@ class _ActivityCalendarScreenState
             tooltip: 'Ir a hoy',
             icon: const Icon(Icons.today_rounded),
             onPressed: _goToday,
+          ),
+          IconButton(
+            tooltip: 'Descargar calendario',
+            icon: const Icon(Icons.download_rounded),
+            onPressed: all.isEmpty
+                ? null
+                : () => showCalendarExcelSheet(
+                    context,
+                    activities: all,
+                    year: _year,
+                    month: _month,
+                    day: _day,
+                    now: ref.read(clockProvider)(),
+                  ),
           ),
           IconButton(
             tooltip: 'Compartir calendario',

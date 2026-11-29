@@ -122,14 +122,15 @@ class RaffleController extends AsyncNotifier<RaffleViewState> {
   Future<void> start() =>
       _serialized(() => _commit(_engine.start(_current, _now())));
 
-  /// Extrae el siguiente participante. Devuelve `null` si había otra
-  /// extracción en curso o no quedan pendientes.
+  /// Extrae el siguiente participante y devuelve el sorteado (si quedaba uno
+  /// solo después, también se guarda como último). Devuelve `null` si había
+  /// otra extracción en curso o no quedan pendientes.
   Future<RaffleDraw?> drawNext() => _serialized<RaffleDraw?>(() async {
     final current = _current;
     if (!current.canDraw) return null;
     final next = _engine.drawNext(current, _now());
     await _commit(next); // persistir antes de revelar
-    return next.draws.last;
+    return next.draws[current.draws.length];
   });
 
   Future<void> reset() =>

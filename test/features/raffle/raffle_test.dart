@@ -26,13 +26,14 @@ void main() {
   test('S01: cinco participantes → cinco extracciones únicas y fin', () {
     final e = engine();
     var s = e.start(withPeople(e, ['A', 'B', 'C', 'D', 'E']), t0);
-    final drawn = <String>[];
+    var spins = 0;
     while (s.canDraw) {
       s = e.drawNext(s, t0);
-      drawn.add(s.draws.last.participantId);
+      spins++;
       expect(s.invariantViolation(), isNull);
     }
-    expect(drawn.toSet().length, 5);
+    expect(s.draws.map((d) => d.participantId).toSet().length, 5);
+    expect(spins, 4); // el último no se sortea
     expect(s.status, RaffleStatus.completed);
     expect(s.draws.map((d) => d.position), [1, 2, 3, 4, 5]);
     expect(() => e.drawNext(s, t0), throwsStateError);
@@ -44,6 +45,19 @@ void main() {
     s = e.drawNext(s, t0);
     expect(s.participant(s.draws.single.participantId).name, 'Único');
     expect(s.status, RaffleStatus.completed);
+  });
+
+  test('cuando queda uno solo, sale último sin sortear', () {
+    final e = engine();
+    var s = e.start(withPeople(e, ['A', 'B', 'C']), t0);
+    s = e.drawNext(s, t0);
+    expect(s.draws.length, 1);
+    expect(s.remainingIds.length, 2);
+    s = e.drawNext(s, t0);
+    expect(s.draws.map((d) => d.position), [1, 2, 3]);
+    expect(s.remainingIds, isEmpty);
+    expect(s.status, RaffleStatus.completed);
+    expect(s.invariantViolation(), isNull);
   });
 
   test('S03: duplicados (mayúsculas/espacios) y lista vacía', () {
@@ -118,6 +132,7 @@ void main() {
       e.addParticipants(RaffleSession.empty('s', t0, title: 'Colecta'), [
         'Ana',
         'Beto',
+        'Carla',
       ], t0).session,
       t0,
     );

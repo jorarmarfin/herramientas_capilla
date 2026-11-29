@@ -59,7 +59,7 @@ ExportColumn _c(String title, [ColumnKind kind = _t]) =>
 List<ExportSheet> buildExportSheets(ExportData data, {required DateTime now}) {
   final sheets = <ExportSheet>[
     _groups(data.groups),
-    _activities(data.activities),
+    buildActivitiesSheet(data.activities),
     _raffles(data.raffles),
     _distributions(data.distributions),
     _attendance(data.attendance),
@@ -111,8 +111,13 @@ ExportSheet _groups(List<ChapelGroup> groups) => ExportSheet(
   ],
 );
 
-ExportSheet _activities(List<Activity> items) => ExportSheet(
-  name: 'Calendario POA',
+/// Hoja del Calendario POA; también la usa la descarga propia del
+/// calendario (todo, un mes o un día).
+ExportSheet buildActivitiesSheet(
+  List<Activity> items, {
+  String name = 'Calendario POA',
+}) => ExportSheet(
+  name: name,
   columns: [
     _c('Fecha', _d),
     _c('Día'),

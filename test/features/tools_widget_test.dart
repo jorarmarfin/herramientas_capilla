@@ -193,15 +193,13 @@ void main() {
     await tapReal(tester, find.text('Iniciar sorteo'));
     expect(find.text('Pendientes: 2'), findsOneWidget);
 
+    // Con dos participantes basta un giro: el otro queda último solo.
     await tapReal(tester, find.text('Sortear siguiente'));
     await tester.pump(const Duration(seconds: 1));
     await settleReal(tester);
     expect(find.text('1.º en salir'), findsOneWidget);
-
-    await tapReal(tester, find.text('Sortear siguiente'));
-    await tester.pump(const Duration(seconds: 1));
-    await settleReal(tester);
     expect(find.text('Sorteo finalizado'), findsOneWidget);
+    expect(find.textContaining('sin necesidad de sortear'), findsOneWidget);
     expect(find.text('Sortear siguiente'), findsNothing);
 
     // Vuelve a la lista: el sorteo quedó guardado y se puede borrar.

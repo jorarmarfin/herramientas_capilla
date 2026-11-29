@@ -193,17 +193,26 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
       final draw = await controller.drawNext();
       if (!mounted || draw == null) return;
       setState(() => _pending = draw);
-      final index = pool.indexWhere((p) => p.id == draw.participantId);
-      await _wheelKey.currentState?.spinTo(
-        index,
-        animate: !MediaQuery.disableAnimationsOf(context),
-      );
+      // Con un solo pendiente no hay nada que sortear: se acepta sin girar.
+      if (pool.length > 1) {
+        final index = pool.indexWhere((p) => p.id == draw.participantId);
+        await _wheelKey.currentState?.spinTo(
+          index,
+          animate: !MediaQuery.disableAnimationsOf(context),
+        );
+      }
       if (!mounted) return;
       unawaited(HapticFeedback.heavyImpact());
+      // Si quedaba uno solo tras el giro, ya se guardó como último: la
+      // ruleta se conserva con el ganador del giro resaltado.
+      final saved = ref
+          .read(raffleControllerProvider(widget.raffleId))
+          .value
+          ?.session;
       setState(() {
         _pending = null;
         _winnerId = draw.participantId;
-        _poolDraws = draw.position;
+        _poolDraws = saved?.draws.length ?? draw.position;
       });
     } catch (_) {
       if (!mounted) return;
@@ -239,7 +248,16 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
         : s.draws.where((d) => d.position < pending.position).toList();
     final remaining = pending == null ? s.remaining : _wheelPool!;
     final completed = s.status == RaffleStatus.completed && pending == null;
-    final shown = draws.isEmpty ? null : draws.last;
+    // La tarjeta muestra al que salió en la ruleta (no al último aceptado
+    // automáticamente, que se anuncia aparte).
+    final shown = draws.isEmpty
+        ? null
+        : draws.firstWhere(
+            (d) => d.participantId == _winnerId,
+            orElse: () => draws.last,
+          );
+    final autoLast = completed && s.draws.length > 1 ? s.draws.last : null;
+    final onlyOne = s.remainingIds.length == 1 ? s.remaining.single : null;
 
     // La ruleta conserva el último giro (con el ganador resaltado) hasta el
     // siguiente; si el sorteo cambió por fuera (p. ej. reiniciar), se usa
@@ -289,7 +307,14 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
               child: ListTile(
                 leading: const Icon(Icons.flag_rounded),
                 title: const Text('Sorteo finalizado'),
-                subtitle: Text('Salieron los ${s.draws.length} participantes.'),
+                subtitle: Text(
+                  autoLast == null
+                      ? 'Salieron los ${s.draws.length} participantes.'
+                      : 'Salieron los ${s.draws.length} participantes. '
+                            '${s.participant(autoLast.participantId).name} '
+                            'quedó último (${autoLast.position}.º) sin '
+                            'necesidad de sortear.',
+                ),
               ),
             ),
           )
@@ -302,8 +327,16 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.casino_outlined),
-            label: const Text('Sortear siguiente'),
+                : Icon(
+                    onlyOne == null
+                        ? Icons.casino_outlined
+                        : Icons.check_circle_outline_rounded,
+                  ),
+            label: Text(
+              onlyOne == null
+                  ? 'Sortear siguiente'
+                  : 'Aceptar a ${onlyOne.name} (único pendiente)',
+            ),
           ),
         SectionHeader('Orden de salida (${draws.length})'),
         if (draws.isEmpty)

@@ -315,8 +315,10 @@ class RaffleEngine {
     );
   }
 
-  /// Extrae exactamente un pendiente con índice uniforme. Devuelve la nueva
-  /// sesión; el ganador es `draws.last`.
+  /// Extrae un pendiente con índice uniforme. Si tras la extracción queda
+  /// uno solo, ya no hace falta sortearlo: sale último en la misma operación
+  /// y el sorteo termina. El sorteado es `draws[s.draws.length]` (con un
+  /// solo pendiente, ese mismo).
   RaffleSession drawNext(RaffleSession s, DateTime now) {
     if (!s.canDraw) throw StateError('No hay participantes pendientes');
     final remaining = [...s.remainingIds];
@@ -330,6 +332,15 @@ class RaffleEngine {
         drawnAt: now,
       ),
     ];
+    if (remaining.length == 1) {
+      draws.add(
+        RaffleDraw(
+          participantId: remaining.removeLast(),
+          position: draws.length + 1,
+          drawnAt: now,
+        ),
+      );
+    }
     return s.copyWith(
       remainingIds: remaining,
       draws: draws,
