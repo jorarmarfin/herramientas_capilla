@@ -1,8 +1,12 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:herramientas_capilla/core/storage/json_document_store.dart';
 import 'package:herramientas_capilla/features/number_distribution/data/distribution_repository.dart';
 import 'package:herramientas_capilla/features/number_distribution/domain/envelope_distribution.dart';
+
+import '../../helpers/test_app.dart';
 
 List<Group> groups(int n) => [
   for (var i = 1; i <= n; i++) Group(id: 'g$i', name: 'Grupo $i'),
@@ -139,6 +143,9 @@ void main() {
     expect(d.mode, DistributionMode.numbered);
     final again = DistributionDraft.fromJson(
       DistributionDraft(
+        id: 'x',
+        title: 'Rifas',
+        createdAt: DateTime(2026, 11, 28),
         item: 'rifas',
         mode: DistributionMode.quantity,
         end: '30',
@@ -147,5 +154,58 @@ void main() {
     );
     expect(again.item, 'rifas');
     expect(again.mode, DistributionMode.quantity);
+  });
+
+  test(
+    'migración v14: la distribución única pasa a «Mi distribución»',
+    () async {
+      final db = await openTestDatabase();
+      await db.insert(kDistributionTable, {
+        'id': 'current',
+        'json': jsonEncode({
+          'v': 2,
+          'item': 'panes',
+          'mode': 'quantity',
+          'start': '1',
+          'end': '12',
+          'names': ['A', 'B'],
+          'calculated': true,
+        }),
+        'updated_at': 1000,
+      });
+      await migrateDistributionToMultiple(db);
+      final repo = DistributionRepository(db);
+      final all = await repo.list();
+      expect(all, hasLength(1));
+      final d = (all.single as DocumentLoaded<DistributionDraft>).value;
+      expect(d.id, isNot('current'));
+      expect(d.title, kDefaultDistributionTitle);
+      expect(d.item, 'panes');
+      expect(d.mode, DistributionMode.quantity);
+      expect(d.result()!.map((a) => a.count), [6, 6]);
+      expect(
+        await repo.load('current'),
+        isA<DocumentMissing<DistributionDraft>>(),
+      );
+    },
+  );
+
+  test('repositorio guarda varias y la última usada va primero', () async {
+    final db = await openTestDatabase();
+    final repo = DistributionRepository(db);
+    final a = DistributionDraft.create(title: 'A', now: DateTime(2026));
+    final b = DistributionDraft.create(title: 'B', now: DateTime(2026));
+    await repo.save(a);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await repo.save(b);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await repo.save(a.copyWith(item: 'rifas'));
+    final titles = [
+      for (final l in await repo.list())
+        (l as DocumentLoaded<DistributionDraft>).value.title,
+    ];
+    expect(titles, ['A', 'B']);
+    await repo.delete(a.id);
+    expect(await repo.list(), hasLength(1));
   });
 }

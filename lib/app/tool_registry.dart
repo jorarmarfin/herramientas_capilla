@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/activity_calendar/presentation/screens/activity_calendar_screen.dart';
 import '../features/attendance/presentation/screens/attendance_list_screen.dart';
 import '../features/attendance/presentation/screens/attendance_session_screen.dart';
 import '../features/attendance/presentation/widgets/attendance_history.dart';
@@ -170,6 +171,17 @@ final List<ToolDescriptor> toolRegistry = List.unmodifiable(
       builder: (_) => const CommissionListScreen(),
       subRoutes: [_detail((id) => CommissionScreen(commissionId: id))],
       historyBuilder: (_) => const CommissionHistory(),
+    ),
+    ToolDescriptor(
+      id: 'activity_calendar',
+      title: 'Calendario POA',
+      description:
+          'Plan de actividades para compartir y pasar a Google Calendar',
+      icon: Icons.calendar_month_outlined,
+      route: kActivityCalendarRoute,
+      order: 58,
+      category: ToolCategory.organization,
+      builder: (_) => const ActivityCalendarScreen(),
     ),
     ToolDescriptor(
       id: 'checklist',

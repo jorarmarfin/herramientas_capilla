@@ -22,11 +22,12 @@ teléfono.
 | Herramienta | Para qué sirve | Módulo |
 |---|---|---|
 | **Mis grupos** | Lista de grupos de la capilla (catequesis, coro, jóvenes…). Se crean una vez y se usan en toda la app. | `chapel_groups` |
-| **Distribución** | Reparte lo que escribas (sobres, rifas, panes, cancioneros…) entre grupos en partes iguales: **con numeración** (rangos 1–200, 201–400…) o **solo cantidad** (cuántos le tocan a cada uno). Se comparte por WhatsApp. | `number_distribution` |
+| **Distribución** | Reparte lo que escribas (sobres, rifas, panes, cancioneros…) entre grupos en partes iguales: **con numeración** (rangos 1–200, 201–400…) o **solo cantidad** (cuántos le tocan a cada uno). Se guardan varias con nombre («Mis distribuciones») y se comparten por WhatsApp. | `number_distribution` |
 | **Sorteos** | Sorteos sin repetición, con nombre, escenificados con una **ruleta animada** (luces, vibración y confeti). Pueden ser **libres** (escribes o pegas nombres) o **de mis grupos**. Se guardan en una lista y se comparten por WhatsApp. | `raffle` |
 | **Asistencia** | Contador rápido de asistentes por actividad y fecha. | `attendance` |
 | **Turnos** | Reparte turnos de servicio (lectores, monitores…) entre participantes. | `service_shifts` |
 | **Comisiones** | Una tarea principal (ej. «Limpieza de la capilla») dividida en áreas (capilla, cocina, patio) y cada área asignada a un grupo. Asignar en orden, rotar grupos, duplicar para otra fecha y compartir por WhatsApp. | `commissions` |
+| **Calendario POA** | Plan de actividades (misas, retiros, reuniones, fiestas) en un calendario mensual: fecha, hora, lugar, responsable (de mis grupos) y notas. Se comparte por WhatsApp (mes, año o todo) o como archivo **.ics** para importar en Google Calendar. | `activity_calendar` |
 | **Checklist** | Listas de cosas por preparar, reutilizables. | `checklist` |
 
 ### Cálculos
@@ -108,7 +109,7 @@ datos locales».
 - **SQLite** (`sqflite`; FFI en escritorio) —
   `lib/core/storage/app_database.dart`. Esquema versionado en
   `lib/app/database_migrations.dart` (v1 base, v2–v10 un módulo cada una,
-  v11 sorteos múltiples, v12 Mis grupos, v13 Comisiones). Nunca se editan
+  v11 sorteos múltiples, v12 Mis grupos, v13 Comisiones, v14 distribuciones múltiples, v15 calendario POA). Nunca se editan
   migraciones existentes, solo se agregan. Claves foráneas activas.
 - Cada módulo usa tablas propias con prefijo de su id: relacionales
   (asistencia, colectas, checklist, rosarios, grupos) o documentos JSON

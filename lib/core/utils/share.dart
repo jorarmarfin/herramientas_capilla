@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -24,3 +28,25 @@ Future<void> shareViaWhatsApp(String text, {String? subject}) async {
 /// Hoja de compartir del sistema.
 Future<void> shareText(String text, {String? subject}) =>
     SharePlus.instance.share(ShareParams(text: text, subject: subject));
+
+/// Escribe [content] en un archivo temporal [fileName] y abre la hoja de
+/// compartir del sistema con ese archivo (WhatsApp, correo, Drive,
+/// Calendar…). No requiere permisos de almacenamiento ni INTERNET.
+Future<void> shareTextFile({
+  required String fileName,
+  required String content,
+  required String mimeType,
+  String? subject,
+  String? text,
+}) async {
+  final dir = await getTemporaryDirectory();
+  final file = File(p.join(dir.path, fileName));
+  await file.writeAsString(content, flush: true);
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(file.path, mimeType: mimeType)],
+      subject: subject,
+      text: text,
+    ),
+  );
+}

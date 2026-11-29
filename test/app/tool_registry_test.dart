@@ -16,6 +16,7 @@ void main() {
       'rosary_counter',
       'commissions',
       'chapel_groups',
+      'activity_calendar',
     });
   });
 

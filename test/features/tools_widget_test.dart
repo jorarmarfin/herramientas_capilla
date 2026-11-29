@@ -98,6 +98,77 @@ void main() {
     expect(find.text('Buscar un número'), findsNothing);
   });
 
+  testWidgets('Distribución: varias guardadas, crear y cambiar entre ellas', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester, '/herramientas/distribucion');
+    expect(find.text('Mi distribución'), findsOneWidget);
+    await enter(tester, '¿Qué se reparte?', 'rifas');
+    await tester.pump(const Duration(milliseconds: 500));
+    await settleReal(tester);
+
+    // Nueva: la anterior queda guardada.
+    await tapReal(tester, find.byTooltip('Mis distribuciones'));
+    await tapReal(tester, find.text('Nueva'));
+    await enter(tester, 'Nombre de la distribución', 'Panes del compartir');
+    await tapReal(tester, find.text('Crear'));
+    expect(find.text('Panes del compartir'), findsOneWidget);
+    expect(find.text('rifas'), findsNothing);
+
+    await tapReal(tester, find.byTooltip('Mis distribuciones'));
+    expect(find.text('Mi distribución'), findsOneWidget);
+    expect(find.text('Panes del compartir'), findsWidgets);
+    await tapReal(tester, find.text('Mi distribución'));
+    expect(find.text('rifas'), findsOneWidget);
+
+    // Borrar la que no está abierta desde la lista.
+    await tapReal(tester, find.byTooltip('Mis distribuciones'));
+    await tapReal(tester, find.byTooltip('Borrar Panes del compartir'));
+    await tapReal(tester, find.text('Borrar'));
+    expect(find.text('Panes del compartir'), findsNothing);
+  });
+
+  testWidgets('Calendario POA: crea actividad, la marca y comparte', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester, '/herramientas/calendario');
+    expect(find.text('Arma el plan de actividades'), findsOneWidget);
+
+    await tapReal(tester, find.text('Nueva actividad'));
+    await tapReal(tester, find.text('Guardar actividad'));
+    expect(find.text('Escribe el nombre de la actividad'), findsOneWidget);
+    await enter(tester, 'Actividad', 'Misa de aniversario');
+    await tapReal(tester, find.text('Todo el día')); // pasa a 19:00
+    expect(find.text('19:00'), findsOneWidget);
+    await enter(tester, 'Lugar (opcional)', 'Capilla');
+    await tapReal(tester, find.text('Guardar actividad'));
+
+    expect(find.text('Misa de aniversario'), findsOneWidget);
+    expect(find.text('19:00'), findsOneWidget);
+    expect(find.text('Capilla'), findsOneWidget);
+
+    await tapReal(
+      tester,
+      find.byTooltip('Marcar «Misa de aniversario» como realizada'),
+    );
+    expect(
+      find.byTooltip('Marcar «Misa de aniversario» como pendiente'),
+      findsOneWidget,
+    );
+
+    await tapReal(tester, find.byTooltip('Compartir calendario'));
+    expect(find.text('Compartir calendario'), findsWidgets);
+    expect(find.text('1 actividad'), findsOneWidget);
+    expect(find.text('Enviar por WhatsApp'), findsOneWidget);
+    expect(find.text('Archivo para Google Calendar (.ics)'), findsOneWidget);
+  });
+
   testWidgets('Sorteo: crea con nombre, agrega, inicia, sortea y finaliza', (
     tester,
   ) async {

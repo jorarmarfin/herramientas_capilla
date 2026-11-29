@@ -44,9 +44,40 @@ Fecha: 2026-11-28. Referencia: `SPEC_Herramientas_Capilla_v1.1.md`.
 - `./run.sh apk`: APK release ofuscado, firmado con `herramientas_capilla.jks`
   (SHA-256 `E9:14:D9:A3:…:53:9B`), **sin permiso INTERNET**, `allowBackup=false`.
 
+## Calendario POA (`activity_calendar`)
+
+- Actividades en tabla relacional `activity_calendar_events` (migración
+  v15): título, día (`yyyy-MM-dd`), hora de inicio/fin opcionales (minutos
+  desde medianoche; sin inicio = todo el día), lugar, responsable (texto;
+  chips de «Mis grupos» para elegir rápido), notas y «realizada».
+- Cuadrícula mensual hecha a mano (`MonthGrid`, lunes a domingo) para no
+  sumar dependencias; tocar un día filtra la lista.
+- Compartir: texto para WhatsApp agrupado por día, o archivo **.ics**
+  (RFC 5545) generado en Dart puro y enviado con la hoja de compartir
+  (archivo temporal; sin permisos de almacenamiento ni INTERNET). Horas
+  «flotantes» (sin zona): Google Calendar las toma en la zona del
+  calendario donde se importan. UID estable por actividad. Líneas plegadas a
+  75 octetos y texto escapado.
+- Google Calendar en Android no importa .ics por sí solo: la importación se
+  hace en calendar.google.com (Configuración → Importar y exportar). La hoja
+  de compartir lo explica.
+
+### Deuda técnica: integración directa con Google Calendar
+
+Sincronizar sin pasar por el archivo exigiría Google Sign-In + Calendar
+API (OAuth, permiso `INTERNET`, verificación de la app en Google Cloud,
+política de privacidad ampliada y manejo de tokens). Rompe la regla
+«100% offline», así que queda para una versión futura y opcional
+(p. ej. un botón «Conectar con Google Calendar» desactivado por defecto).
+
 ## Distribución (antes «Distribuir sobres»)
 
-- Una sola distribución abierta (no una lista): el usuario escribe qué se
+- La pantalla abre directo la **última distribución usada** (no una lista
+  previa). «Mis distribuciones» (hoja inferior) guarda varias con nombre:
+  abrir, compartir por WhatsApp o borrar; «Nueva distribución» pide nombre
+  y deja la anterior guardada. Migración v14: la única que existía pasa a
+  «Mi distribución» (JSON v3 con `id`, `title`, `createdAt`).
+- En cada una el usuario escribe qué se
   reparte (texto libre en plural; vacío = «sobres») y elige el modo:
   **con numeración** (rangos consecutivos, búsqueda por número) o **solo
   cantidad** (cuántos tocan a cada grupo; se reparte la serie 1..total con

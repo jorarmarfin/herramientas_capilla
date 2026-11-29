@@ -1,4 +1,5 @@
 import '../core/storage/app_database.dart';
+import '../features/activity_calendar/data/activity_repository.dart';
 import '../features/attendance/data/attendance_repository.dart';
 import '../features/chapel_groups/data/chapel_groups_repository.dart';
 import '../features/checklist/data/checklist_repository.dart';
@@ -27,4 +28,6 @@ final Map<int, Migration> appMigrations = {
   11: migrateRaffleToMultiple,
   12: createChapelGroupsSchema,
   13: createCommissionSchema,
+  14: migrateDistributionToMultiple,
+  15: createActivityCalendarSchema,
 };

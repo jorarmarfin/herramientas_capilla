@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/clock_provider.dart';
 import '../../../../core/storage/json_document_store.dart';
 import '../../../../core/utils/clipboard.dart';
 import '../../../../core/utils/share.dart';
@@ -13,6 +14,7 @@ import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/corrupt_data_view.dart';
 import '../../../../core/widgets/entrance.dart';
 import '../../../../core/widgets/section_header.dart';
+import '../../../../core/widgets/text_prompt.dart';
 import '../../../chapel_groups/presentation/widgets/group_picker.dart';
 import '../../data/distribution_repository.dart';
 import '../../domain/envelope_distribution.dart';
@@ -35,8 +37,12 @@ class _NumberDistributionScreenState
   DistributionMode _mode = DistributionMode.numbered;
 
   DistributionRepository? _repo;
+  DistributionDraft? _doc;
   bool _loaded = false;
   bool _corrupt = false;
+
+  /// Id del documento dañado que se muestra (para poder borrarlo).
+  String? _corruptId;
   List<String> _names = [];
   List<EnvelopeAllocation>? _result;
   DistributionErrors _errors = const DistributionErrors();
@@ -49,27 +55,45 @@ class _NumberDistributionScreenState
     _load();
   }
 
-  Future<void> _load() async {
-    final repo = await ref.read(distributionRepositoryProvider.future);
-    final load = await repo.load();
-    if (!mounted) return;
+  /// Abre la distribución [id] o, sin id, la última usada. Si no hay
+  /// ninguna, crea la primera.
+  Future<void> _load({String? id}) async {
+    final DistributionRepository repo =
+        _repo ?? await ref.read(distributionRepositoryProvider.future);
     _repo = repo;
+    final DocumentLoad<DistributionDraft> load;
+    if (id != null) {
+      load = await repo.load(id);
+    } else {
+      final all = await repo.list();
+      load = all.isEmpty ? const DocumentMissing() : all.first;
+    }
+    if (!mounted) return;
     switch (load) {
-      case DocumentCorrupt():
+      case DocumentCorrupt(id: final badId):
         setState(() {
+          _doc = null;
           _corrupt = true;
+          _corruptId = badId;
           _loaded = true;
         });
-        return;
       case DocumentLoaded(:final value):
         _apply(value);
       case DocumentMissing():
-        _apply(const DistributionDraft());
+        if (id != null) return _load();
+        final first = DistributionDraft.create(
+          title: kDefaultDistributionTitle,
+          now: ref.read(clockProvider)(),
+        );
+        _apply(first);
+        await repo.save(first);
     }
   }
 
   void _apply(DistributionDraft draft) {
     setState(() {
+      _doc = draft;
+      _corruptId = null;
       _item.text = draft.item;
       _mode = draft.mode;
       _start.text = draft.start;
@@ -90,7 +114,7 @@ class _NumberDistributionScreenState
   void dispose() {
     _saveDebounce?.cancel();
     // Guardar al salir; un fallo aquí no debe romper el cierre de pantalla.
-    if (_loaded && !_corrupt) _repo?.save(_draft()).catchError((_) {});
+    if (_doc != null && !_corrupt) _repo?.save(_draft()).catchError((_) {});
     for (final c in [_start, _end, _count, _search, _item]) {
       c.dispose();
     }
@@ -102,7 +126,7 @@ class _NumberDistributionScreenState
   /// Lo que se reparte (plural), p. ej. «sobres», «panes».
   String get _itemName => distributionItemOrDefault(_item.text);
 
-  DistributionDraft _draft() => DistributionDraft(
+  DistributionDraft _draft() => _doc!.copyWith(
     item: _item.text,
     mode: _mode,
     start: _start.text,
@@ -113,10 +137,18 @@ class _NumberDistributionScreenState
 
   void _scheduleSave() {
     _saveDebounce?.cancel();
-    _saveDebounce = Timer(
-      const Duration(milliseconds: 400),
-      () => _repo?.save(_draft()),
-    );
+    _saveDebounce = Timer(const Duration(milliseconds: 400), _saveNow);
+  }
+
+  /// Guarda ya la distribución abierta (antes de cambiar a otra).
+  Future<void> _saveNow() async {
+    _saveDebounce?.cancel();
+    if (_doc == null || _corrupt) return;
+    try {
+      await _repo?.save(_draft());
+    } catch (_) {
+      if (mounted) showMessage(context, 'No se pudo guardar');
+    }
   }
 
   /// En modo cantidad se reparte la serie 1..total.
@@ -259,16 +291,114 @@ class _NumberDistributionScreenState
     _onInputChanged();
   }
 
+  Future<String?> _askTitle({
+    required String title,
+    String initial = '',
+    String confirm = 'Guardar',
+  }) async {
+    final name = await askText(
+      context,
+      title: title,
+      label: 'Nombre de la distribución',
+      hint: 'Ej. Sobres colecta de Navidad',
+      initial: initial,
+      confirm: confirm,
+    );
+    if (name == null || !mounted) return null;
+    final error = validateDistributionTitle(name);
+    if (error != null) {
+      showMessage(context, error);
+      return null;
+    }
+    return name.trim();
+  }
+
+  /// Crea otra distribución; la actual queda guardada en «Mis
+  /// distribuciones».
   Future<void> _newDistribution() async {
+    final title = await _askTitle(
+      title: 'Nueva distribución',
+      confirm: 'Crear',
+    );
+    if (title == null) return;
+    await _saveNow();
+    final doc = DistributionDraft.create(
+      title: title,
+      now: ref.read(clockProvider)(),
+    );
+    _apply(doc);
+    try {
+      await _repo?.save(doc);
+    } catch (_) {
+      if (mounted) showMessage(context, 'No se pudo guardar');
+    }
+  }
+
+  Future<void> _rename() async {
+    final doc = _doc;
+    if (doc == null) return;
+    final title = await _askTitle(title: 'Cambiar nombre', initial: doc.title);
+    if (title == null) return;
+    setState(() => _doc = doc.copyWith(title: title));
+    await _saveNow();
+  }
+
+  Future<void> _resetValues() async {
     final ok = await confirmDestructive(
       context,
-      title: '¿Nueva distribución?',
-      message: 'Se reemplazarán los datos actuales por los valores iniciales.',
-      confirmLabel: 'Nueva',
+      title: '¿Restablecer valores?',
+      message:
+          'La serie y los grupos de «${_doc?.title}» vuelven a los valores '
+          'iniciales. El nombre se conserva.',
+      confirmLabel: 'Restablecer',
+    );
+    if (!ok || _doc == null) return;
+    _apply(_doc!.resetValues());
+    await _saveNow();
+  }
+
+  Future<void> _deleteCurrent() async {
+    final doc = _doc;
+    if (doc == null) return;
+    final ok = await confirmDestructive(
+      context,
+      title: '¿Borrar «${doc.title}»?',
+      message: 'Se borrará del teléfono. No se puede deshacer.',
+      confirmLabel: 'Borrar',
     );
     if (!ok) return;
-    _apply(const DistributionDraft());
-    _repo?.save(_draft());
+    _saveDebounce?.cancel();
+    _doc = null;
+    await _repo?.delete(doc.id);
+    if (mounted) showMessage(context, 'Distribución borrada');
+    await _load();
+  }
+
+  Future<void> _openList() async {
+    await _saveNow();
+    if (!mounted || _repo == null) return;
+    final currentId = _doc?.id;
+    final choice = await showModalBottomSheet<_SheetChoice>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _DistributionsSheet(repo: _repo!, currentId: currentId),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case _OpenDistribution(:final id):
+        if (id != _doc?.id) await _load(id: id);
+      case _CreateDistribution():
+        await _newDistribution();
+      case null:
+        // Pudo borrarse la abierta desde la lista.
+        final still = currentId == null ? null : await _repo!.load(currentId);
+        if (still is DocumentMissing) {
+          _doc = null;
+          await _load();
+        }
+    }
   }
 
   String _summary(List<EnvelopeAllocation> result) =>
@@ -278,8 +408,13 @@ class _NumberDistributionScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Distribución'),
+        title: Text(_doc?.title ?? 'Distribución'),
         actions: [
+          IconButton(
+            tooltip: 'Mis distribuciones',
+            icon: const Icon(Icons.folder_copy_outlined),
+            onPressed: _loaded ? _openList : null,
+          ),
           if (_loaded && !_corrupt && _result != null)
             IconButton(
               tooltip: 'Compartir por WhatsApp',
@@ -289,10 +424,29 @@ class _NumberDistributionScreenState
                 subject: 'Distribución de $_itemName',
               ),
             ),
-          IconButton(
-            tooltip: 'Nueva distribución',
-            icon: const Icon(Icons.restart_alt_rounded),
-            onPressed: _loaded && !_corrupt ? _newDistribution : null,
+          PopupMenuButton<String>(
+            enabled: _loaded,
+            onSelected: (v) => switch (v) {
+              'new' => _newDistribution(),
+              'rename' => _rename(),
+              'reset' => _resetValues(),
+              'delete' => _deleteCurrent(),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'new',
+                child: Text('Nueva distribución'),
+              ),
+              if (_doc != null) ...const [
+                PopupMenuItem(value: 'rename', child: Text('Cambiar nombre')),
+                PopupMenuItem(
+                  value: 'reset',
+                  child: Text('Restablecer valores'),
+                ),
+                PopupMenuItem(value: 'delete', child: Text('Borrar')),
+              ],
+            ],
           ),
         ],
       ),
@@ -302,8 +456,8 @@ class _NumberDistributionScreenState
           ? CorruptDataView(
               what: 'la distribución guardada',
               onReset: () async {
-                await _repo?.reset();
-                _apply(const DistributionDraft());
+                if (_corruptId != null) await _repo?.delete(_corruptId!);
+                await _load();
               },
             )
           : _buildForm(context),
@@ -571,4 +725,170 @@ class _NumberDistributionScreenState
         ),
     ];
   }
+}
+
+sealed class _SheetChoice {
+  const _SheetChoice();
+}
+
+class _OpenDistribution extends _SheetChoice {
+  const _OpenDistribution(this.id);
+  final String id;
+}
+
+class _CreateDistribution extends _SheetChoice {
+  const _CreateDistribution();
+}
+
+/// «Mis distribuciones»: abrir, compartir o borrar las guardadas.
+class _DistributionsSheet extends StatefulWidget {
+  const _DistributionsSheet({required this.repo, required this.currentId});
+
+  final DistributionRepository repo;
+  final String? currentId;
+
+  @override
+  State<_DistributionsSheet> createState() => _DistributionsSheetState();
+}
+
+class _DistributionsSheetState extends State<_DistributionsSheet> {
+  late Future<List<DocumentLoad<DistributionDraft>>> _items = widget.repo
+      .list();
+
+  Future<void> _delete(String id, String title) async {
+    final ok = await confirmDestructive(
+      context,
+      title: '¿Borrar «$title»?',
+      message: 'Se borrará del teléfono. No se puede deshacer.',
+      confirmLabel: 'Borrar',
+    );
+    if (!ok) return;
+    await widget.repo.delete(id);
+    if (!mounted) return;
+    setState(() {
+      _items = widget.repo.list();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      minChildSize: 0.35,
+      maxChildSize: 0.95,
+      builder: (context, scroll) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Mis distribuciones',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () =>
+                      Navigator.pop(context, const _CreateDistribution()),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Nueva'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder(
+              future: _items,
+              builder: (context, snap) {
+                final items = snap.data;
+                if (items == null) return const Center(child: AppLoader());
+                return ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                  children: [
+                    for (final (i, item) in items.indexed)
+                      Entrance(index: i, child: _tile(context, item)),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, DocumentLoad<DistributionDraft> item) {
+    final theme = Theme.of(context);
+    switch (item) {
+      case DocumentLoaded(value: final d):
+        final current = d.id == widget.currentId;
+        final result = d.result();
+        final numbered = d.mode == DistributionMode.numbered;
+        final itemName = distributionItemOrDefault(d.item);
+        final range = numbered
+            ? 'del ${d.start.trim()} al ${d.end.trim()}'
+            : '${d.end.trim()} en total';
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          color: current ? theme.colorScheme.secondaryContainer : null,
+          child: ListTile(
+            leading: Icon(
+              numbered
+                  ? Icons.format_list_numbered_rounded
+                  : Icons.pin_outlined,
+              color: theme.colorScheme.secondary,
+            ),
+            title: Text(d.title),
+            subtitle: Text(
+              '${_capitalize(itemName)} $range · ${d.names.length} grupos'
+              '${result == null ? ' · sin distribuir' : ''}'
+              '${current ? ' · abierta' : ''}',
+            ),
+            onTap: () => Navigator.pop(context, _OpenDistribution(d.id)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (result != null)
+                  IconButton(
+                    tooltip: 'Compartir ${d.title} por WhatsApp',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () => shareViaWhatsApp(
+                      allocationsSummary(result, item: itemName, mode: d.mode),
+                      subject: d.title,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Borrar ${d.title}',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () => _delete(d.id, d.title),
+                ),
+              ],
+            ),
+          ),
+        );
+      case DocumentCorrupt(:final id):
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const Icon(Icons.report_problem_outlined),
+            title: const Text('Distribución dañada'),
+            subtitle: const Text('No se puede leer. Puedes borrarla.'),
+            trailing: IconButton(
+              tooltip: 'Borrar distribución dañada',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: () => _delete(id, 'Distribución dañada'),
+            ),
+          ),
+        );
+      case DocumentMissing():
+        return const SizedBox.shrink();
+    }
+  }
+
+  static String _capitalize(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
