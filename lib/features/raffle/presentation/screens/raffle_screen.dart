@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,10 +12,13 @@ import '../../../../core/widgets/app_loader.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/corrupt_data_view.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/raffle.dart';
 import '../providers/raffle_controller.dart';
+import '../widgets/confetti_burst.dart';
 import '../widgets/raffle_draft_view.dart';
+import '../widgets/raffle_wheel.dart';
 import 'raffle_list_screen.dart';
 
 class RaffleScreen extends ConsumerWidget {
@@ -155,23 +160,51 @@ class _ActiveRaffleView extends ConsumerStatefulWidget {
 }
 
 class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
+  final _wheelKey = GlobalKey<RaffleWheelState>();
   bool _drawing = false;
-  RaffleDraw? _revealed;
+
+  /// Porciones que muestra la ruleta: se congelan durante el giro (el
+  /// resultado ya está guardado) y tras él, para resaltar al ganador.
+  List<Participant>? _wheelPool;
+
+  /// Cantidad de extracciones cuando se congeló [_wheelPool].
+  int _poolDraws = -1;
+
+  /// Extracción guardada que la ruleta aún no reveló.
+  RaffleDraw? _pending;
+
+  /// Ganador resaltado en la ruleta.
+  String? _winnerId;
 
   Future<void> _draw() async {
-    if (_drawing) return;
-    setState(() => _drawing = true);
+    if (_drawing || !widget.session.canDraw) return;
+    final pool = widget.session.remaining;
+    setState(() {
+      _drawing = true;
+      _wheelPool = pool;
+      _poolDraws = widget.session.draws.length;
+      _winnerId = null;
+    });
     final controller = ref.read(
       raffleControllerProvider(widget.raffleId).notifier,
     );
     try {
+      // Primero se guarda; la ruleta solo escenifica el resultado.
       final draw = await controller.drawNext();
       if (!mounted || draw == null) return;
-      setState(() => _revealed = draw);
-      final reduceMotion = MediaQuery.of(context).disableAnimations;
-      if (!reduceMotion) {
-        await Future<void>.delayed(const Duration(milliseconds: 650));
-      }
+      setState(() => _pending = draw);
+      final index = pool.indexWhere((p) => p.id == draw.participantId);
+      await _wheelKey.currentState?.spinTo(
+        index,
+        animate: !MediaQuery.disableAnimationsOf(context),
+      );
+      if (!mounted) return;
+      unawaited(HapticFeedback.heavyImpact());
+      setState(() {
+        _pending = null;
+        _winnerId = draw.participantId;
+        _poolDraws = draw.position;
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -185,7 +218,12 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
           ),
         );
     } finally {
-      if (mounted) setState(() => _drawing = false);
+      if (mounted) {
+        setState(() {
+          _drawing = false;
+          _pending = null;
+        });
+      }
     }
   }
 
@@ -193,82 +231,66 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
   Widget build(BuildContext context) {
     final s = widget.session;
     final theme = Theme.of(context);
-    final completed = s.status == RaffleStatus.completed;
-    final last = s.draws.isEmpty ? null : s.draws.last;
-    final shown = _revealed?.participantId == last?.participantId
-        ? _revealed
-        : last;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final pending = _pending;
+
+    // Mientras gira, el resultado ya guardado no se muestra en ninguna parte.
+    final draws = pending == null
+        ? s.draws
+        : s.draws.where((d) => d.position < pending.position).toList();
+    final remaining = pending == null ? s.remaining : _wheelPool!;
+    final completed = s.status == RaffleStatus.completed && pending == null;
+    final shown = draws.isEmpty ? null : draws.last;
+
+    // La ruleta conserva el último giro (con el ganador resaltado) hasta el
+    // siguiente; si el sorteo cambió por fuera (p. ej. reiniciar), se usa
+    // la lista actual.
+    final pool = _wheelPool != null && _poolDraws == s.draws.length
+        ? _wheelPool!
+        : (pending != null ? _wheelPool! : s.remaining);
+    final winner = pending == null && _winnerId != null
+        ? pool.indexWhere((p) => p.id == _winnerId)
+        : -1;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Text(s.displayTitle, style: theme.textTheme.titleLarge),
+        Entrance(
+          kind: EntranceKind.fadeDown,
+          child: Text(s.displayTitle, style: theme.textTheme.titleLarge),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             Chip(label: Text('Inicial: ${s.participants.length}')),
-            Chip(label: Text('Pendientes: ${s.remainingIds.length}')),
-            Chip(label: Text('Sorteados: ${s.draws.length}')),
+            Chip(label: Text('Pendientes: ${remaining.length}')),
+            Chip(label: Text('Sorteados: ${draws.length}')),
           ],
         ),
-        const SizedBox(height: 16),
-        AnimatedSwitcher(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 450),
-          transitionBuilder: (child, anim) => ScaleTransition(
-            scale: CurvedAnimation(parent: anim, curve: Curves.easeOutBack),
-            child: FadeTransition(opacity: anim, child: child),
+        const SizedBox(height: 20),
+        if (pool.isNotEmpty)
+          Entrance(
+            kind: EntranceKind.zoom,
+            child: RaffleWheel(
+              key: _wheelKey,
+              names: [for (final p in pool) p.name],
+              highlightIndex: winner < 0 ? null : winner,
+              onTap: _drawing || !s.canDraw ? null : _draw,
+            ),
           ),
-          child: shown == null
-              ? Card(
-                  key: const ValueKey('none'),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Toca «Sortear siguiente» para la primera extracción.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                  ),
-                )
-              : Container(
-                  key: ValueKey(shown.position),
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondary.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: theme.colorScheme.secondary),
-                  ),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Column(
-                      children: [
-                        Text(
-                          '${shown.position}.º en salir',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          s.participant(shown.participantId).name,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
+        const SizedBox(height: 16),
+        _ResultCard(session: s, shown: shown, spinning: pending != null),
         const SizedBox(height: 16),
         if (completed)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.flag_rounded),
-              title: const Text('Sorteo finalizado'),
-              subtitle: Text('Salieron los ${s.draws.length} participantes.'),
+          Entrance(
+            kind: EntranceKind.bounce,
+            child: Card(
+              child: ListTile(
+                leading: const Icon(Icons.flag_rounded),
+                title: const Text('Sorteo finalizado'),
+                subtitle: Text('Salieron los ${s.draws.length} participantes.'),
+              ),
             ),
           )
         else
@@ -280,28 +302,136 @@ class _ActiveRaffleViewState extends ConsumerState<_ActiveRaffleView> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.shuffle_rounded),
+                : const Icon(Icons.casino_outlined),
             label: const Text('Sortear siguiente'),
           ),
-        SectionHeader('Orden de salida (${s.draws.length})'),
-        if (s.draws.isEmpty)
+        SectionHeader('Orden de salida (${draws.length})'),
+        if (draws.isEmpty)
           const Text('Aún no hay extracciones.')
         else
-          for (final d in s.draws.reversed)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(child: Text('${d.position}')),
-              title: Text(s.participant(d.participantId).name),
-              subtitle: Text('${d.position}.º'),
+          for (final d in draws.reversed)
+            Entrance(
+              key: ValueKey('draw-${d.position}'),
+              kind: EntranceKind.slideLeft,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Text('${d.position}')),
+                title: Text(s.participant(d.participantId).name),
+                subtitle: Text('${d.position}.º'),
+              ),
             ),
-        if (s.remainingIds.isNotEmpty) ...[
-          SectionHeader('Pendientes (${s.remainingIds.length})'),
+        if (remaining.isNotEmpty) ...[
+          SectionHeader('Pendientes (${remaining.length})'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [for (final p in s.remaining) Chip(label: Text(p.name))],
+            children: [for (final p in remaining) Chip(label: Text(p.name))],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Tarjeta del último en salir, con entrada elástica y confeti.
+class _ResultCard extends StatelessWidget {
+  const _ResultCard({
+    required this.session,
+    required this.shown,
+    required this.spinning,
+  });
+
+  final RaffleSession session;
+  final RaffleDraw? shown;
+  final bool spinning;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final d = shown;
+    if (spinning) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            'Girando… ¿quién saldrá?',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+      );
+    }
+    if (d == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            'Toca «Sortear siguiente» o la ruleta para la primera extracción.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge,
+          ),
+        ),
+      );
+    }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final card = Container(
+      padding: const EdgeInsets.all(24),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            theme.colorScheme.secondary.withValues(alpha: 0.28),
+            theme.colorScheme.secondary.withValues(alpha: 0.1),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.secondary, width: 1.5),
+      ),
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.emoji_events_rounded,
+                  color: theme.colorScheme.secondary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${d.position}.º en salir',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              session.participant(d.participantId).name,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (reduceMotion) return card;
+    return Stack(
+      key: ValueKey('result-${d.position}'),
+      clipBehavior: Clip.none,
+      children: [
+        ElasticIn(duration: const Duration(milliseconds: 900), child: card),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: -140,
+          bottom: -40,
+          child: ConfettiBurst(seed: d.position),
+        ),
       ],
     );
   }

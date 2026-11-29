@@ -9,6 +9,7 @@ import '../../../../core/utils/share.dart';
 import '../../../../core/widgets/app_loader.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../../../chapel_groups/presentation/widgets/group_picker.dart';
 import '../../data/raffle_repository.dart';
 import '../../domain/raffle.dart';
@@ -230,27 +231,30 @@ class RaffleList extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
-        for (final item in items)
-          switch (item) {
-            DocumentLoaded(value: final s) => _RaffleTile(
-              session: s,
-              onDelete: () => _delete(context, ref, s.id, s.displayTitle),
-            ),
-            DocumentCorrupt(:final id) => Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: const Icon(Icons.report_problem_outlined),
-                title: const Text('Sorteo dañado'),
-                subtitle: const Text('No se puede leer. Puedes borrarlo.'),
-                trailing: IconButton(
-                  tooltip: 'Borrar sorteo dañado',
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () => _delete(context, ref, id, 'Sorteo dañado'),
+        for (final (i, item) in items.indexed)
+          Entrance(
+            index: i,
+            child: switch (item) {
+              DocumentLoaded(value: final s) => _RaffleTile(
+                session: s,
+                onDelete: () => _delete(context, ref, s.id, s.displayTitle),
+              ),
+              DocumentCorrupt(:final id) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(Icons.report_problem_outlined),
+                  title: const Text('Sorteo dañado'),
+                  subtitle: const Text('No se puede leer. Puedes borrarlo.'),
+                  trailing: IconButton(
+                    tooltip: 'Borrar sorteo dañado',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () => _delete(context, ref, id, 'Sorteo dañado'),
+                  ),
                 ),
               ),
-            ),
-            DocumentMissing() => const SizedBox.shrink(),
-          },
+              DocumentMissing() => const SizedBox.shrink(),
+            },
+          ),
       ],
     );
   }

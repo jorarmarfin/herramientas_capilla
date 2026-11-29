@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/tool_registry.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../providers/search_request_provider.dart';
 import '../widgets/home_header.dart';
 import '../widgets/tool_grid.dart';
@@ -66,7 +67,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           controller: _scroll,
           padding: EdgeInsets.zero,
           children: [
-            const HomeHeader(),
+            const Entrance(kind: EntranceKind.fadeIn, child: HomeHeader()),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
               child: Column(
@@ -105,7 +106,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   List<Widget> _section(ToolCategory category, List<ToolDescriptor> tools) {
     if (tools.isEmpty) return const [];
-    return [CategoryHeader(category: category), ToolGrid(tools: tools)];
+    return [
+      Entrance(
+        kind: EntranceKind.slideLeft,
+        child: CategoryHeader(category: category),
+      ),
+      ToolGrid(tools: tools),
+    ];
   }
 }
 

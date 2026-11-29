@@ -22,8 +22,8 @@ teléfono.
 | Herramienta | Para qué sirve | Módulo |
 |---|---|---|
 | **Mis grupos** | Lista de grupos de la capilla (catequesis, coro, jóvenes…). Se crean una vez y se usan en toda la app. | `chapel_groups` |
-| **Distribuir sobres** | Reparte un rango de números (sobres, rifas, tarjetas) entre personas o grupos en partes iguales. | `number_distribution` |
-| **Sorteos** | Sorteos sin repetición, con nombre. Pueden ser **libres** (escribes o pegas nombres) o **de mis grupos**. Se guardan en una lista y se comparten por WhatsApp. | `raffle` |
+| **Distribución** | Reparte lo que escribas (sobres, rifas, panes, cancioneros…) entre grupos en partes iguales: **con numeración** (rangos 1–200, 201–400…) o **solo cantidad** (cuántos le tocan a cada uno). Se comparte por WhatsApp. | `number_distribution` |
+| **Sorteos** | Sorteos sin repetición, con nombre, escenificados con una **ruleta animada** (luces, vibración y confeti). Pueden ser **libres** (escribes o pegas nombres) o **de mis grupos**. Se guardan en una lista y se comparten por WhatsApp. | `raffle` |
 | **Asistencia** | Contador rápido de asistentes por actividad y fecha. | `attendance` |
 | **Turnos** | Reparte turnos de servicio (lectores, monitores…) entre participantes. | `service_shifts` |
 | **Comisiones** | Una tarea principal (ej. «Limpieza de la capilla») dividida en áreas (capilla, cocina, patio) y cada área asignada a un grupo. Asignar en orden, rotar grupos, duplicar para otra fecha y compartir por WhatsApp. | `commissions` |
@@ -132,7 +132,7 @@ lib/
 test/  integration_test/  docs/  scripts/
 ```
 
-Stack: Riverpod 3, go_router (`StatefulShellRoute` con barra inferior con
+Stack: Riverpod 3, animate_do (entradas vía `core/widgets/entrance.dart`), go_router (`StatefulShellRoute` con barra inferior con
 hueco central), Material 3 con la guía de marca, fuentes Montserrat/Roboto
 empaquetadas.
 

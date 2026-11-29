@@ -115,10 +115,10 @@ final List<ToolDescriptor> toolRegistry = List.unmodifiable(
     ),
     ToolDescriptor(
       id: 'number_distribution',
-      title: 'Distribuir sobres',
-      description: 'Reparte sobres numerados entre grupos',
+      title: 'Distribución',
+      description: 'Reparte sobres, rifas o lo que sea entre grupos',
       icon: Icons.mail_outline_rounded,
-      route: '/herramientas/distribuir-sobres',
+      route: '/herramientas/distribucion',
       order: 20,
       category: ToolCategory.organization,
       builder: (_) => const NumberDistributionScreen(),

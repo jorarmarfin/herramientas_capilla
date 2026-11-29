@@ -9,6 +9,7 @@ import '../../../../core/utils/ids.dart';
 import '../../../../core/widgets/app_loader.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../../../../core/widgets/title_date_dialog.dart';
 import '../../../chapel_groups/presentation/screens/chapel_groups_screen.dart';
 import '../../data/commission_repository.dart';
@@ -80,7 +81,10 @@ class CommissionListScreen extends ConsumerWidget {
               )
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                children: [for (final item in items) _tile(context, ref, item)],
+                children: [
+                  for (final (i, item) in items.indexed)
+                    Entrance(index: i, child: _tile(context, ref, item)),
+                ],
               ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/tool_registry.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../providers/favorites_provider.dart';
 import 'tool_card.dart';
 
@@ -42,13 +43,16 @@ class ToolGrid extends ConsumerWidget {
                     if (c > 0) const SizedBox(width: 12),
                     Expanded(
                       child: c < rowTools.length
-                          ? ToolCard(
-                              tool: rowTools[c],
-                              isFavorite: favorites.contains(rowTools[c].id),
-                              wide: wide,
-                              onToggleFavorite: () => ref
-                                  .read(favoritesProvider.notifier)
-                                  .toggle(rowTools[c].id),
+                          ? Entrance(
+                              index: i + c,
+                              child: ToolCard(
+                                tool: rowTools[c],
+                                isFavorite: favorites.contains(rowTools[c].id),
+                                wide: wide,
+                                onToggleFavorite: () => ref
+                                    .read(favoritesProvider.notifier)
+                                    .toggle(rowTools[c].id),
+                              ),
                             )
                           : const SizedBox.shrink(),
                     ),

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:herramientas_capilla/features/number_distribution/data/distribution_repository.dart';
 import 'package:herramientas_capilla/features/number_distribution/domain/envelope_distribution.dart';
 
 List<Group> groups(int n) => [
@@ -101,5 +102,50 @@ void main() {
   test('resumen copiable', () {
     final s = allocationsSummary(distributeEnvelopes(1, 12, groups(5)));
     expect(s, contains('Grupo 1: 1 al 3 (3 sobres)'));
+  });
+
+  test('resumen solo por cantidad con lo que se reparte', () {
+    final s = allocationsSummary(
+      distributeEnvelopes(1, 12, groups(5)),
+      item: 'panes',
+      mode: DistributionMode.quantity,
+    );
+    expect(s, startsWith('Distribución de panes'));
+    expect(s, contains('12 panes · 5 grupos'));
+    expect(s, contains('Grupo 1: 3 panes'));
+    expect(s, isNot(contains(' al ')));
+  });
+
+  test('el aviso de más grupos usa el nombre de lo que se reparte', () {
+    final e = validateDistribution(
+      start: 1,
+      end: 3,
+      groupCount: 5,
+      names: List.generate(5, (i) => 'G$i'),
+      item: 'velas',
+    );
+    expect(e.groupCount, contains('que velas'));
+  });
+
+  test('borrador v1 (solo sobres numerados) se sigue leyendo', () {
+    final d = DistributionDraft.fromJson({
+      'v': 1,
+      'start': '1',
+      'end': '50',
+      'names': ['A', 'B'],
+      'calculated': true,
+    });
+    expect(d.item, 'sobres');
+    expect(d.mode, DistributionMode.numbered);
+    final again = DistributionDraft.fromJson(
+      DistributionDraft(
+        item: 'rifas',
+        mode: DistributionMode.quantity,
+        end: '30',
+        names: const ['A'],
+      ).toJson(),
+    );
+    expect(again.item, 'rifas');
+    expect(again.mode, DistributionMode.quantity);
   });
 }

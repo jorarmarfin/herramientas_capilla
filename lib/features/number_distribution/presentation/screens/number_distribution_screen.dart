@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/storage/json_document_store.dart';
 import '../../../../core/utils/clipboard.dart';
+import '../../../../core/utils/share.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../../../core/widgets/app_loader.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/corrupt_data_view.dart';
+import '../../../../core/widgets/entrance.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../chapel_groups/presentation/widgets/group_picker.dart';
 import '../../data/distribution_repository.dart';
@@ -29,6 +31,8 @@ class _NumberDistributionScreenState
   final _end = TextEditingController();
   final _count = TextEditingController();
   final _search = TextEditingController();
+  final _item = TextEditingController();
+  DistributionMode _mode = DistributionMode.numbered;
 
   DistributionRepository? _repo;
   bool _loaded = false;
@@ -66,6 +70,8 @@ class _NumberDistributionScreenState
 
   void _apply(DistributionDraft draft) {
     setState(() {
+      _item.text = draft.item;
+      _mode = draft.mode;
       _start.text = draft.start;
       _end.text = draft.end;
       _names = [...draft.names];
@@ -85,13 +91,20 @@ class _NumberDistributionScreenState
     _saveDebounce?.cancel();
     // Guardar al salir; un fallo aquí no debe romper el cierre de pantalla.
     if (_loaded && !_corrupt) _repo?.save(_draft()).catchError((_) {});
-    for (final c in [_start, _end, _count, _search]) {
+    for (final c in [_start, _end, _count, _search, _item]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  bool get _numbered => _mode == DistributionMode.numbered;
+
+  /// Lo que se reparte (plural), p. ej. «sobres», «panes».
+  String get _itemName => distributionItemOrDefault(_item.text);
+
   DistributionDraft _draft() => DistributionDraft(
+    item: _item.text,
+    mode: _mode,
     start: _start.text,
     end: _end.text,
     names: _names,
@@ -106,21 +119,22 @@ class _NumberDistributionScreenState
     );
   }
 
+  /// En modo cantidad se reparte la serie 1..total.
+  int? get _startValue => _numbered ? int.tryParse(_start.text.trim()) : 1;
+
   DistributionErrors _validate() => validateDistribution(
-    start: int.tryParse(_start.text.trim()),
+    start: _startValue,
     end: int.tryParse(_end.text.trim()),
     groupCount: int.tryParse(_count.text.trim()),
     names: _names,
+    item: _itemName,
   );
 
-  List<EnvelopeAllocation> _compute() => distributeEnvelopes(
-    int.parse(_start.text.trim()),
-    int.parse(_end.text.trim()),
-    [
-      for (var i = 0; i < _names.length; i++)
-        Group(id: 'g${i + 1}', name: _names[i]),
-    ],
-  );
+  List<EnvelopeAllocation> _compute() =>
+      distributeEnvelopes(_startValue!, int.parse(_end.text.trim()), [
+        for (var i = 0; i < _names.length; i++)
+          Group(id: 'g${i + 1}', name: _names[i]),
+      ]);
 
   /// Cualquier edición invalida el resultado anterior (SPEC §6, D06).
   void _onInputChanged() {
@@ -257,12 +271,24 @@ class _NumberDistributionScreenState
     _repo?.save(_draft());
   }
 
+  String _summary(List<EnvelopeAllocation> result) =>
+      allocationsSummary(result, item: _itemName, mode: _mode);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Distribuir sobres'),
+        title: const Text('Distribución'),
         actions: [
+          if (_loaded && !_corrupt && _result != null)
+            IconButton(
+              tooltip: 'Compartir por WhatsApp',
+              icon: const Icon(Icons.share_rounded),
+              onPressed: () => shareViaWhatsApp(
+                _summary(_result!),
+                subject: 'Distribución de $_itemName',
+              ),
+            ),
           IconButton(
             tooltip: 'Nueva distribución',
             icon: const Icon(Icons.restart_alt_rounded),
@@ -290,38 +316,95 @@ class _NumberDistributionScreenState
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _start,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                decoration: InputDecoration(
-                  labelText: 'Número inicial',
-                  errorText: errors.start,
-                  errorMaxLines: 3,
-                ),
-                onChanged: (_) => _onInputChanged(),
-              ),
+        TextField(
+          controller: _item,
+          textCapitalization: TextCapitalization.none,
+          decoration: const InputDecoration(
+            labelText: '¿Qué se reparte?',
+            hintText: 'Ej. sobres, rifas, panes, cancioneros',
+            helperText: 'Escríbelo en plural',
+            prefixIcon: Icon(Icons.inventory_2_outlined),
+          ),
+          // Cambiar el nombre no altera el cálculo: no invalida el resultado.
+          onChanged: (_) {
+            setState(() => _errors = _validate());
+            _scheduleSave();
+          },
+        ),
+        const SizedBox(height: 12),
+        SegmentedButton<DistributionMode>(
+          segments: const [
+            ButtonSegment(
+              value: DistributionMode.numbered,
+              icon: Icon(Icons.format_list_numbered_rounded),
+              label: Text('Con numeración'),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _end,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                decoration: InputDecoration(
-                  labelText: 'Número final',
-                  errorText: errors.end,
-                  errorMaxLines: 3,
-                ),
-                onChanged: (_) => _onInputChanged(),
-              ),
+            ButtonSegment(
+              value: DistributionMode.quantity,
+              icon: Icon(Icons.pin_outlined),
+              label: Text('Solo cantidad'),
             ),
           ],
+          selected: {_mode},
+          onSelectionChanged: (v) {
+            _mode = v.first;
+            _onInputChanged();
+          },
         ),
+        const SizedBox(height: 6),
+        Text(
+          _numbered
+              ? 'Cada grupo recibe un rango de números (ej. del 1 al 200).'
+              : 'Solo se calcula cuántos $_itemName le tocan a cada grupo.',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 16),
+        if (!_numbered)
+          TextField(
+            controller: _end,
+            keyboardType: TextInputType.number,
+            inputFormatters: digits,
+            decoration: InputDecoration(
+              labelText: 'Cantidad total de $_itemName',
+              errorText: errors.end,
+              errorMaxLines: 3,
+            ),
+            onChanged: (_) => _onInputChanged(),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _start,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  decoration: InputDecoration(
+                    labelText: 'Número inicial',
+                    errorText: errors.start,
+                    errorMaxLines: 3,
+                  ),
+                  onChanged: (_) => _onInputChanged(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _end,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  decoration: InputDecoration(
+                    labelText: 'Número final',
+                    errorText: errors.end,
+                    errorMaxLines: 3,
+                  ),
+                  onChanged: (_) => _onInputChanged(),
+                ),
+              ),
+            ],
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _count,
@@ -397,7 +480,7 @@ class _NumberDistributionScreenState
         FilledButton.icon(
           onPressed: _distribute,
           icon: const Icon(Icons.call_split_rounded),
-          label: const Text('Distribuir sobres'),
+          label: Text('Distribuir $_itemName'),
         ),
         if (_result != null) ..._buildResult(context, _result!),
       ],
@@ -410,7 +493,8 @@ class _NumberDistributionScreenState
   ) {
     final theme = Theme.of(context);
     final total = result.fold<int>(0, (s, a) => s + a.count);
-    final query = int.tryParse(_search.text.trim());
+    final item = _itemName;
+    final query = _numbered ? int.tryParse(_search.text.trim()) : null;
     final found = query == null ? null : findGroup(query, result);
     return [
       SectionHeader(
@@ -418,24 +502,25 @@ class _NumberDistributionScreenState
         trailing: IconButton(
           tooltip: 'Copiar toda la distribución',
           icon: const Icon(Icons.copy_all_rounded),
-          onPressed: () => copyToClipboard(context, allocationsSummary(result)),
+          onPressed: () => copyToClipboard(context, _summary(result)),
         ),
       ),
       Text(
-        'Total distribuido: $total sobres en ${result.length} grupos',
+        'Total distribuido: $total $item en ${result.length} grupos',
         style: theme.textTheme.titleSmall,
       ),
       const SizedBox(height: 12),
-      TextField(
-        controller: _search,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: const InputDecoration(
-          labelText: 'Buscar número de sobre',
-          prefixIcon: Icon(Icons.search_rounded),
+      if (_numbered)
+        TextField(
+          controller: _search,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(
+            labelText: 'Buscar un número',
+            prefixIcon: Icon(Icons.search_rounded),
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-        onChanged: (_) => setState(() {}),
-      ),
       if (query != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -448,8 +533,8 @@ class _NumberDistributionScreenState
               ),
               title: Text(
                 found == null
-                    ? 'Este sobre no pertenece a la serie distribuida'
-                    : 'Sobre $query → ${found.groupName}',
+                    ? 'Este número no pertenece a la serie distribuida'
+                    : 'N.º $query → ${found.groupName}',
               ),
               subtitle: found == null
                   ? null
@@ -458,19 +543,28 @@ class _NumberDistributionScreenState
           ),
         ),
       const SizedBox(height: 8),
-      for (final a in result)
-        Card(
-          margin: const EdgeInsets.only(top: 8),
-          child: ListTile(
-            selected: found?.groupId == a.groupId,
-            title: Text(a.groupName),
-            subtitle: Text('Desde ${a.from} hasta ${a.to} · ${a.count} sobres'),
-            trailing: IconButton(
-              tooltip: 'Copiar rango de ${a.groupName}',
-              icon: const Icon(Icons.copy_rounded),
-              onPressed: () => copyToClipboard(
-                context,
-                '${a.groupName}: ${a.from} al ${a.to} (${a.count} sobres)',
+      for (final (i, a) in result.indexed)
+        Entrance(
+          index: i,
+          child: Card(
+            margin: const EdgeInsets.only(top: 8),
+            child: ListTile(
+              selected: found?.groupId == a.groupId,
+              title: Text(a.groupName),
+              subtitle: Text(
+                _numbered
+                    ? 'Desde ${a.from} hasta ${a.to} · ${a.count} $item'
+                    : '${a.count} $item',
+              ),
+              trailing: IconButton(
+                tooltip: 'Copiar ${a.groupName}',
+                icon: const Icon(Icons.copy_rounded),
+                onPressed: () => copyToClipboard(
+                  context,
+                  _numbered
+                      ? '${a.groupName}: ${a.from} al ${a.to} (${a.count} $item)'
+                      : '${a.groupName}: ${a.count} $item',
+                ),
               ),
             ),
           ),

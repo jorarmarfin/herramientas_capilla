@@ -30,7 +30,7 @@ Fecha: 2026-11-28. Referencia: `SPEC_Herramientas_Capilla_v1.1.md`.
 | Inicio | Encabezado curvo con trazo dorado, buscador tipo píldora, categorías con línea dorada, tarjetas con sombra suave. Tarjeta angosta o fuente grande → icono arriba (no parte palabras) | Diseño del diseñador, adaptado a 360–400 dp |
 | Menú | Barra con muesca: Inicio en botón central; Favoritos/Buscar a la izquierda, Historial/Ajustes a la derecha. Activo = color + negrita + subrayado dorado | Preferencia del usuario (patrón medi_casa) + diseño |
 | Comisiones (nueva) | Tarea principal dividida en áreas, cada una asignada a un grupo de «Mis grupos». «Asignar en orden» (cíclico si hay más áreas que grupos, respeta áreas hechas), «Rotar grupos» (cada área recibe el grupo del área anterior; reinicia avance), duplicar para otra fecha (con o sin rotar), compartir por WhatsApp. Migraciones v12 (grupos) y v13 (comisiones) | Pedido del usuario; complementa Turnos (rotación por fechas) |
-| Mis grupos (nuevo) | Catálogo de grupos de la capilla para **toda la app**: tarjeta propia en el Inicio (Organización) y en Ajustes. Selector reutilizable `pickChapelGroups` usado en Sorteos, Comisiones, Turnos, Distribuir sobres y Aportes. Los grupos se copian por nombre al usarse (renombrar o borrar un grupo no altera sorteos o repartos ya hechos); en Comisiones se referencian por id | SPEC §13 lo preveía como futuro; adelantado por pedido |
+| Mis grupos (nuevo) | Catálogo de grupos de la capilla para **toda la app**: tarjeta propia en el Inicio (Organización) y en Ajustes. Selector reutilizable `pickChapelGroups` usado en Sorteos, Comisiones, Turnos, Distribución y Aportes. Los grupos se copian por nombre al usarse (renombrar o borrar un grupo no altera sorteos o repartos ya hechos); en Comisiones se referencian por id | SPEC §13 lo preveía como futuro; adelantado por pedido |
 | Tipo de sorteo | Al crear: **Libre** (se escriben nombres) o **De mis grupos** (se marcan grupos). Se guarda en el JSON (`kind`); sorteos anteriores se leen como libres. En sorteos libres también se puede «Traer de mis grupos» | Pedido del usuario |
 | Plantillas checklist | Fijas en código como punto de partida; la lista creada es totalmente editable | «Editables y opcionales», sin imponer procedimientos |
 
@@ -43,6 +43,34 @@ Fecha: 2026-11-28. Referencia: `SPEC_Herramientas_Capilla_v1.1.md`.
   herramientas 4–10, propiedades de distribución y sorteo).
 - `./run.sh apk`: APK release ofuscado, firmado con `herramientas_capilla.jks`
   (SHA-256 `E9:14:D9:A3:…:53:9B`), **sin permiso INTERNET**, `allowBackup=false`.
+
+## Distribución (antes «Distribuir sobres»)
+
+- Una sola distribución abierta (no una lista): el usuario escribe qué se
+  reparte (texto libre en plural; vacío = «sobres») y elige el modo:
+  **con numeración** (rangos consecutivos, búsqueda por número) o **solo
+  cantidad** (cuántos tocan a cada grupo; se reparte la serie 1..total con
+  el mismo algoritmo, sin mostrar números).
+- Borrador JSON v2 con `item` y `mode`; los v1 se leen como sobres
+  numerados (sin migración de BD). Ruta nueva `/herramientas/distribucion`.
+- Cambiar el nombre de lo que se reparte no invalida el resultado; cambiar
+  modo, cantidades o grupos sí (D06).
+
+## Animaciones y ruleta del sorteo
+
+- Entradas con animate_do centralizadas en `Entrance`
+  (`lib/core/widgets/entrance.dart`): tarjetas del inicio escalonadas,
+  categorías, listas, estados vacíos. Respetan «Quitar animaciones» del
+  sistema (sin animación, se muestra el contenido tal cual).
+- Sorteo con ruleta (`raffle_wheel.dart`): el resultado lo decide y GUARDA
+  el motor antes de girar; la ruleta solo escenifica y frena en la porción
+  ya elegida (5–6 vueltas, frenado largo, focos, rebote de la flecha y
+  vibración leve por porción). Mientras gira, el resultado no aparece en
+  chips, orden de salida ni pendientes. Tras el giro queda el ganador
+  resaltado y la tarjeta entra con `ElasticIn` + confeti (`ConfettiBurst`).
+- Con más de 36 participantes la ruleta no dibuja nombres (no caben); el
+  nombre bajo la flecha se muestra debajo de la rueda.
+- Sin animaciones del sistema: la ruleta salta directo al resultado.
 
 ## Pendientes reales
 

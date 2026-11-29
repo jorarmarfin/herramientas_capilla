@@ -45,23 +45,23 @@ void main() {
     expect(await prefs.getString('letter_counter.text'), 'El Salmo');
   });
 
-  testWidgets('Distribuir sobres: distribuye, busca e invalida al editar', (
+  testWidgets('Distribución numerada: distribuye, busca e invalida al editar', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await open(tester, '/herramientas/distribuir-sobres');
+    await open(tester, '/herramientas/distribucion');
     await tapReal(tester, find.byIcon(Icons.call_split_rounded));
     expect(find.text('Desde 401 hasta 600 · 200 sobres'), findsOneWidget);
 
-    await enter(tester, 'Buscar número de sobre', '450');
+    await enter(tester, 'Buscar un número', '450');
     await tester.pumpAndSettle();
-    expect(find.text('Sobre 450 → Grupo 3'), findsOneWidget);
-    await enter(tester, 'Buscar número de sobre', '1001');
+    expect(find.text('N.º 450 → Grupo 3'), findsOneWidget);
+    await enter(tester, 'Buscar un número', '1001');
     await tester.pumpAndSettle();
     expect(
-      find.text('Este sobre no pertenece a la serie distribuida'),
+      find.text('Este número no pertenece a la serie distribuida'),
       findsOneWidget,
     );
 
@@ -75,6 +75,27 @@ void main() {
     await tapReal(tester, find.byIcon(Icons.call_split_rounded));
     expect(find.textContaining('No puede haber más grupos'), findsOneWidget);
     expect(find.text('Resultado'), findsNothing);
+  });
+
+  testWidgets('Distribución solo por cantidad, con nombre libre', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester, '/herramientas/distribucion');
+    await enter(tester, '¿Qué se reparte?', 'panes');
+    await tapReal(tester, find.text('Solo cantidad'));
+    expect(find.text('Número inicial'), findsNothing);
+    await enter(tester, 'Cantidad total de panes', '12');
+    await tapReal(tester, find.byIcon(Icons.call_split_rounded));
+    expect(
+      find.text('Total distribuido: 12 panes en 5 grupos'),
+      findsOneWidget,
+    );
+    expect(find.text('3 panes'), findsNWidgets(2));
+    expect(find.text('2 panes'), findsNWidgets(3));
+    expect(find.text('Buscar un número'), findsNothing);
   });
 
   testWidgets('Sorteo: crea con nombre, agrega, inicia, sortea y finaliza', (
