@@ -1,0 +1,58 @@
+# Decisiones técnicas y estado — v0.1.0
+
+Fecha: 2026-11-28. Referencia: `SPEC_Herramientas_Capilla_v1.1.md`.
+
+## Decisiones
+
+| Tema | Decisión | Motivo |
+|---|---|---|
+| Identidad | Paleta y tipografía de la guía de marca (`#0D3B66`, `#C89B3C`, `#F8F4E6`, Montserrat/Roboto), no la del SPEC §4 | La guía es posterior y más específica |
+| Navegación | Barra inferior Inicio/Favoritos/Historial/Ajustes | Pedido expreso (la guía la muestra; el SPEC decía «sin barra») |
+| Fuentes | TTF empaquetadas en `assets/fonts` (sin `google_fonts`) | La app no tiene INTERNET; google_fonts descarga en tiempo de ejecución |
+| NFC | Paquete `unorm_dart` + `characters` para grafemas | Dependencia probada; pruebas L03 con tilde combinante |
+| Emojis | Cuentan como **signos** (Unicode `So` / `Extended_Pictographic`); solo con «Incluir signos» | SPEC §5 regla 3 pide documentarlo |
+| Letras | Agrupación: mayúscula. `ß` no se convierte en `SS` (no altera piezas) | Cada aparición = una pieza |
+| Persistencia | SQLite con migraciones v1–v10 (una por módulo). Relacional para registros con operaciones frecuentes; documento JSON versionado para agregados (sorteo, turnos, aportes, sobres, cronómetro) | Escritura atómica por operación, validación de invariantes al leer |
+| Corrupción | `DocumentCorrupt` → aviso + «Restablecer» con confirmación | SPEC §9 / G03: nunca borrar en silencio |
+| Sorteo | `Random.secure()` inyectable; operaciones serializadas; se guarda antes de revelar | S05/S06 |
+| Varios sorteos | Cambio sobre el SPEC (que pedía una sola sesión): página «Sorteos» con varios sorteos con **nombre obligatorio**, guardados en el teléfono, borrables con confirmación. Migración v11 convierte el sorteo único anterior sin perderlo | Pedido del usuario |
+| Compartir | `shareViaWhatsApp`: abre WhatsApp (`whatsapp://`, luego `wa.me`); si no está, hoja de compartir del sistema. Mensaje con formato de WhatsApp (*negrita*). Sin permiso INTERNET | Pedido del usuario |
+| Asistencia | Operaciones en transacción con delta efectivo (nunca < 0) y cola en el controlador | Doble toque suma dos; deshacer exacto |
+| Turnos | Asignación: menor carga acumulada, desempate por orden rotativo desde cursor; cumplidos/bloqueados se conservan y cuentan | Cumple 7 turnos/5 grupos → 2,2,1,1,1 |
+| Conflictos de turno | Solo misma fecha **y** misma hora; sin hora no hay conflicto | «No asumir duración» |
+| Dinero | Céntimos `int`; entrada acepta coma o punto, máx. 2 decimales, sin separadores de miles | Sin `double` |
+| Aportes | Cambiar meta/integrantes = reparto igualitario nuevo con vista previa obligatoria; no se puede retirar a alguien con abonos | No cambiar cuotas en silencio |
+| Cronómetro | Reloj monotónico en ejecución + referencia de pared persistida; al volver del segundo plano se re-sincroniza; reloj que retrocede → pausa + aviso | SPEC §8.5 |
+| Aviso de temporizador | `SystemSound` + `HapticFeedback` (sin permisos), una vez, solo con app activa | Sin permisos innecesarios |
+| Backup | `allowBackup=false` + `data_extraction_rules` excluyendo todo | Datos solo en el dispositivo |
+| Actualizaciones | `in_app_update`: al abrir (forzado) y al volver a la app (máx. 1/h); inmediata si Play lo permite, si no flexible; solo Android release; sin Play/sin red se ignora | Actualizar apenas se publica; no añade permiso INTERNET (verificado en el APK) |
+| Splash | Splash nativo (azul + capilla) → splash Flutter de marca (degradado, silueta de capilla, ola dorada/crema) mínimo 1.4 s mientras abre la base. Bloque central escalable para fuente grande | Diseño de marca; G02 |
+| Inicio | Encabezado curvo con trazo dorado, buscador tipo píldora, categorías con línea dorada, tarjetas con sombra suave. Tarjeta angosta o fuente grande → icono arriba (no parte palabras) | Diseño del diseñador, adaptado a 360–400 dp |
+| Menú | Barra con muesca: Inicio en botón central; Favoritos/Buscar a la izquierda, Historial/Ajustes a la derecha. Activo = color + negrita + subrayado dorado | Preferencia del usuario (patrón medi_casa) + diseño |
+| Comisiones (nueva) | Tarea principal dividida en áreas, cada una asignada a un grupo de «Mis grupos». «Asignar en orden» (cíclico si hay más áreas que grupos, respeta áreas hechas), «Rotar grupos» (cada área recibe el grupo del área anterior; reinicia avance), duplicar para otra fecha (con o sin rotar), compartir por WhatsApp. Migraciones v12 (grupos) y v13 (comisiones) | Pedido del usuario; complementa Turnos (rotación por fechas) |
+| Mis grupos (nuevo) | Catálogo de grupos de la capilla para **toda la app**: tarjeta propia en el Inicio (Organización) y en Ajustes. Selector reutilizable `pickChapelGroups` usado en Sorteos, Comisiones, Turnos, Distribuir sobres y Aportes. Los grupos se copian por nombre al usarse (renombrar o borrar un grupo no altera sorteos o repartos ya hechos); en Comisiones se referencian por id | SPEC §13 lo preveía como futuro; adelantado por pedido |
+| Tipo de sorteo | Al crear: **Libre** (se escriben nombres) o **De mis grupos** (se marcan grupos). Se guarda en el JSON (`kind`); sorteos anteriores se leen como libres. En sorteos libres también se puede «Traer de mis grupos» | Pedido del usuario |
+| Plantillas checklist | Fijas en código como punto de partida; la lista creada es totalmente editable | «Editables y opcionales», sin imponer procedimientos |
+
+## Resultados verificados (2026-11-28)
+
+- `dart format`: sin cambios pendientes.
+- `flutter analyze`: **sin problemas**.
+- `flutter test`: **142 pruebas, todas pasan** (L01–L06, D01–D06, S01–S07,
+  G02 en todas las pantallas a 320 dp y fuente ×2, G03, aceptación de las
+  herramientas 4–10, propiedades de distribución y sorteo).
+- `./run.sh apk`: APK release ofuscado, firmado con `herramientas_capilla.jks`
+  (SHA-256 `E9:14:D9:A3:…:53:9B`), **sin permiso INTERNET**, `allowBackup=false`.
+
+## Pendientes reales
+
+- `flutter test integration_test` **no ejecutado**: no hay dispositivo ni
+  emulador Android en esta máquina (`flutter emulators` vacío). G01 (modo
+  avión) queda por verificar en dispositivo.
+- Prueba manual en teléfono real (gestos, sonido del temporizador, back físico).
+- Logo extraído de la guía de marca (≈275 px, reescalado). Conviene un PNG/SVG
+  en alta resolución para icono y splash.
+- APK universal ≈ 62 MB (todas las ABI). Para Play Store usar `./run.sh aab`;
+  para compartir directo, considerar `--split-per-abi`.
+- Respaldar `symbols/<versión>/` fuera del repo en cada release.
+- Recordatorios/alarmas con la app cerrada: fuera del MVP (SPEC §8.5).
